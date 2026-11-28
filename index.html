@@ -6,8 +6,8 @@
   <meta name="viewport" content="initial-scale=1,maximum-scale=1,user-scalable=no" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <script type="text/javascript" src="easyIDs.js"></script>
-  <!--<script type="text/javascript" src="mediumIDs.js"></script>
-  <script type="text/javascript" src="hardIDs.js"></script>-->
+  <script type="text/javascript" src="mediumIDs.js"></script>
+  <script type="text/javascript" src="hardIDs.js"></script>
   <script type="text/javascript" src="citylistMASTER.js"></script>
   <script type="text/javascript" src="timezones.js"></script>
   <script type="text/javascript" src="seed.js"></script>
@@ -23,7 +23,7 @@
   <div class="modal-content">
     <h1>Welcome to CityGuessr!</h1>
     <h3>by wwwDw (DM feedback on Discord!)</h3>
-    <button id="dailybutton" onclick="dailymode=true;setupgame()" disabled>Try the Daily Challenge!</button>
+    <button id="dailybutton" onclick="dailymode=true;setupgame()" disabled>Try the Daily Challenge!</button>&nbsp;&nbsp;&nbsp;<button id="atlasbutton" onclick="openatlas()" disabled>View the Atlas</button>
     <h2>Or customize your game:</h2>
     <h3>Choose your difficulty:</h3>
     <div class="choicerow" id="difficulty-row">
@@ -44,6 +44,7 @@
   </div>
 </div>
   <div id="map"></div>
+  <div class="atlasopen" id="atlasback" onclick="closeatlas()">Back</div>
   <div id="submitcity">
     <input type="text" id="guess" name="Guess" placeholder="Enter a city..." autocomplete="off">
     <button id="guessbutton" onclick="submitguess()">Guess</button>
@@ -217,7 +218,7 @@ async function probetiles() {
     tilesok = false;   // offline, DNS failure, timeout, blocked
   }
   //if (seededRandomInt(4, getDailyRng()) !== 0) {document.getElementById("dailybutton").disabled = false;}
-  if (tilesok) {choicelist[4].disabled = false; /*document.getElementById("dailybutton").disabled = false;*/}
+  if (tilesok) {choicelist[4].disabled = false; document.getElementById("atlasbutton").disabled = false; /*document.getElementById("dailybutton").disabled = false;*/}
 }
 probetiles();
 
@@ -479,6 +480,52 @@ function resetgame() {
   document.getElementById("toast").classList.remove("show");
   confetti.reset();
 
+  choicemodal.style.display = "";
+}
+
+// ATLAS
+
+const sortedmaster = [...citydataMASTER].sort((a, b) => a.population - b.population);
+const atlaspopup = new maplibregl.Popup({offset: 40, maxWidth: "300px"});
+
+function openatlas() {
+  document.getElementById("submitcity").classList.add("atlasopen");
+  document.getElementById("cluelist").classList.add("atlasopen");
+  document.getElementById("cluelist2").classList.add("atlasopen");
+  document.getElementById("topbar").classList.add("atlasopen");
+  document.getElementById("atlasback").classList.remove("atlasopen");
+  choicemodal.style.display = "none";
+
+  createmap(visiblestyle);
+  for (const city of sortedmaster) {
+    const strdetails =
+`Name: ${city["name"]}<br>
+Alternate names: ${city["alternate_names"].join(", ")}<br>
+Country: ${city["cou_name_en"]}<br>
+Population: ${city["population"].toLocaleString()}<br>
+Elevation: ${city["elevation"]}m<br>
+Timezone: ${city["timezone"]} (${timezonedata[city["timezone"]]})<br>
+Coordinates: ${city["coordinates"]["lat"]}, ${city["coordinates"]["lon"]}<br>
+GeoNames ID: ${city["geoname_id"] || "none"}<br>`
+    const marker = new maplibregl.Marker({color:"blue"})
+      .setLngLat(city["coordinates"])
+      .addTo(map);
+    marker.getElement().setAttribute("title", city["name"]);
+    marker.getElement().addEventListener("click", (e) => {
+      e.stopPropagation();
+      atlaspopup.setLngLat([city["coordinates"]["lon"],city["coordinates"]["lat"]]).setHTML(strdetails).addTo(map);
+    });
+  }
+}
+
+function closeatlas() {
+  document.getElementById("submitcity").classList.remove("atlasopen");
+  document.getElementById("cluelist").classList.remove("atlasopen");
+  document.getElementById("cluelist2").classList.remove("atlasopen");
+  document.getElementById("topbar").classList.remove("atlasopen");
+  document.getElementById("atlasback").classList.add("atlasopen");
+
+  if (map) {map.remove(); map = null;}
   choicemodal.style.display = "";
 }
 
