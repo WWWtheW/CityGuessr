@@ -1,5 +1,5 @@
 // seed.js
-// Deterministic "random" numbers based on the current UTC date, so every
+// Deterministic "random" numbers based on the current local date, so every
 // player gets the same daily city. Uses cyrb53 (string -> 53-bit hash) to
 // turn a date string into a seed, then mulberry32 (a small, fast seeded
 // PRNG) to turn that seed into a repeatable stream of numbers in [0, 1).
@@ -32,16 +32,21 @@ function mulberry32(seed) {
   };
 }
 
-// Returns today's UTC date as "YYYY-MM-DD". Using UTC (not local time)
-// means the daily city flips over at the same moment worldwide, rather
-// than at midnight in each player's own timezone.
-function getTodayDateString() {
-  return new Date().toISOString().slice(0, 10); // e.g. "2026-07-01"
+// Returns today's date in the player's local time as "YYYY-MM-DD".
+// Using local time means the daily city flips over at midnight in each
+// player's own timezone, so everyone gets the same puzzle for the same
+// calendar date, just at different real moments.
+function getDateString(offset = 0) {
+  const now = new Date();
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset);
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return d.getFullYear() + "-" + month + "-" + day; // e.g. "2026-07-01"
 }
 
 // Builds a seeded RNG for today.
 function getDailyRng() {
-  const seed = cyrb53(getTodayDateString());
+  const seed = cyrb53(getDateString());
   return mulberry32(seed);
 }
 
