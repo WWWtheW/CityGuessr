@@ -23,7 +23,7 @@
   <div class="modal-content">
     <h1>Welcome to CityGuessr!</h1>
     <h3>by wwwDw (DM feedback on Discord!)</h3>
-    <button id="dailybutton" onclick="dailymode=true;setupgame()" disabled>Try the Daily Challenge!</button>&nbsp;&nbsp;&nbsp;<button id="atlasbutton" onclick="openatlas()" disabled>View the Atlas</button>
+    <button id="dailybutton" onclick="dailymode=true;startdaily()" disabled>Try the Daily Challenge!</button>&nbsp;&nbsp;&nbsp;<button id="atlasbutton" onclick="openatlas()" disabled>View the Atlas</button>
     <h2>Or customize your game:</h2>
     <h3>Choose your difficulty:</h3>
     <div class="choicerow" id="difficulty-row">
@@ -74,6 +74,15 @@
   </div>
   <div id="toast"></div>
   <script>
+var datekey = getDateString();
+if (load()["days"][datekey]) {
+  if (load()["days"][datekey]["result"] === "incomplete") {
+    document.getElementById("dailybutton").innerHTML = "Finish the Daily Challenge!";
+  } else {
+    document.getElementById("dailybutton").innerHTML = "See your Daily Challenge!";
+  }
+}
+
 // MODAL UI
 
 const choicemodal = document.getElementById("choice");
@@ -158,7 +167,7 @@ function setupgame() {
   const rng = getDailyRng();
 
   if (dailymode) {
-    difficulty = daytodiff[new Date().getUTCDay()];
+    difficulty = daytodiff[new Date().getDay()];
     mode = seededRandomInt(4, rng);
   }
 
@@ -186,7 +195,7 @@ function setupgame() {
   for (const city of citydata) {
     city["display_name"] = city["name"];
     city["name"] = normalize(city["name"]);
-    try {city["alternate_names"] = city["alternate_names"].map(normalize);} catch {console.log("shut up")}
+    city["alternate_names"] = city["alternate_names"].map(normalize);
   }
 
   for (let i=0;i<citydata.length;i++) {
@@ -234,17 +243,26 @@ const guessbox = document.getElementById("guess");
 const guessbutton = document.getElementById("guessbutton");
 const guesscountdisplay = document.getElementById("guesscount");
 
+const populationbox = document.getElementById("population");
+const elevationbox = document.getElementById("elevation");
+
 function submitguess() {
   const guess = normalize(guessbox.value);
-  console.log(guess);
   if (guess === pickedcitydata["name"] || pickedcitydata["alternate_names"].includes(guess)) {
     guesscount++;
     guesscountdisplay.innerHTML = "Guess count: " + guesscount;
     guessbox.style.backgroundColor = "lime";
     citymarkers[pickedcityindex]?.remove();
     createMarker([pickedcitydata["coordinates"]["lon"],pickedcitydata["coordinates"]["lat"]],"lime");
-    updateClues(pickedcitydata);
+    updateclues(pickedcitydata);
     logGuess(pickedcitydata["display_name"], pickedcitydata["cou_name_en"], true);
+
+    if (dailymode) {
+      var tmpguessIDlst = [...guessindexlist].map(i => citydata[i]["geoname_id"]);
+      tmpguessIDlst.push(pickedcitydata["geoname_id"]);
+      updateday(datekey, tmpguessIDlst, guesscount, "won");
+    }
+
     endGame();
     replaytimer = setTimeout(replay, 500);
     issuetimer = setTimeout(dataissues, 4000);
@@ -255,13 +273,8 @@ function submitguess() {
     for (let i=0;i<citydata.length;i++) {
       if (guess === citydata[i]["name"] || citydata[i]["alternate_names"].includes(guess)) {
         if (!guessindexlist.has(i)) {
-          console.log("city matched")
           cityfound = true;
-          guessindexlist.add(i);
-          citymarkers[i]?.remove();
-          createMarker([citydata[i]["coordinates"]["lon"],citydata[i]["coordinates"]["lat"]],"red");
-          updateClues(citydata[i]);
-          logGuess(citydata[i]["display_name"], citydata[i]["cou_name_en"], false);
+          applyguess(i);
         } else guessfound = true;
       }
     }
@@ -269,6 +282,8 @@ function submitguess() {
       guesscount++;
       guesscountdisplay.innerHTML = "Guess count: " + guesscount;
       guessbox.style.backgroundColor = "lightgrey";
+
+      if (dailymode) {updateday(datekey, [...guessindexlist].map(i => citydata[i]["geoname_id"]), guesscount);}
     } else if (guessfound) {
       guessbox.style.backgroundColor = "yellow";
     } else {
@@ -278,7 +293,15 @@ function submitguess() {
   guessbox.value = "";
 }
 
-function updateClues(data) {
+function applyguess(i) {
+  guessindexlist.add(i);
+  citymarkers[i]?.remove();
+  createMarker([citydata[i]["coordinates"]["lon"],citydata[i]["coordinates"]["lat"]],"red");
+  updateclues(citydata[i]);
+  logGuess(citydata[i]["display_name"], citydata[i]["cou_name_en"], false);
+}
+
+function updateclues(data) {
   // first letter
   if (data["name"][0] === pickedcitydata["name"][0]) {
     document.getElementById("firstletter").innerHTML = "First letter: "+pickedcitydata["name"][0].toUpperCase();
@@ -304,11 +327,11 @@ function updateClues(data) {
   toggledistance(); toggledistance();
   // population
   if (getbucket("Population", data["population"]) === pickedcitypop) {
-    document.getElementById("population").innerHTML = pickedcitypop;
+    populationbox.innerHTML = pickedcitypop;
   }
   // elevation
   if (getbucket("Elevation", data["elevation"]) === pickedcityelev) {
-    document.getElementById("elevation").innerHTML = pickedcityelev;
+    elevationbox.innerHTML = pickedcityelev;
   }
 }
 
@@ -318,6 +341,77 @@ guessbox.addEventListener("keydown", (event) => {
     submitguess();
   }
 });
+
+// DAILY GAME
+
+function startdaily() {
+  setupgame();
+  datekey = getDateString();
+  var datedata = load()["days"][datekey];
+  if (datedata && datedata["cityID"] !== pickedcitydata["geoname_id"]) {
+    var alldata = load();
+    delete alldata["days"][datekey];
+    save(alldata);
+    datedata = null;
+  }
+  if (datedata) {
+    if (datedata["result"] === "incomplete") {restoredaily();}
+    else if (datedata["result"] === "gaveup") {restoredaily(); giveup();}
+    else if (datedata["result"] === "won") {restoredaily(); restorewin();}
+  }
+}
+
+function updateday(datekey, guessIDs, guesscount, result="incomplete") {
+  var alldata = load();
+  var datedata = alldata["days"][datekey] ??= {};
+  if (datedata["result"] === "gaveup" || datedata["result"] === "won") return;
+  datedata["result"] = result;
+  datedata["guesslist"] = guessIDs;
+  datedata["guesscount"] = guesscount;
+  datedata["difficulty"] ??= difficulty;
+  datedata["mode"] ??= mode;
+  datedata["cityID"] ??= pickedcitydata["geoname_id"];
+  save(alldata);
+}
+
+function restoredaily() {
+  const datedata = load()["days"][datekey]; 
+  for (const cityID of datedata["guesslist"]) {
+    const i = citydata.findIndex(city => city["geoname_id"] === cityID);
+    if (i === -1 || i === pickedcityindex) continue;
+    applyguess(i);
+  }
+  guesscount = datedata["guesscount"];
+  guesscountdisplay.innerHTML = "Guess count: " + guesscount;
+}
+
+function restorewin() {
+  guessbox.style.backgroundColor = "lime";
+  citymarkers[pickedcityindex]?.remove();
+  createMarker([pickedcitydata["coordinates"]["lon"],pickedcitydata["coordinates"]["lat"]],"lime");
+  updateclues(pickedcitydata);
+  logGuess(pickedcitydata["display_name"], pickedcitydata["cou_name_en"], true);
+
+  endGame();
+}
+
+function getstreaks() {
+  const daysdata = load()["days"];
+
+  // play streak
+  var offset = 0;
+  if (!daysdata[getDateString()]) {offset = 1;}
+  var play = 0;
+  while (daysdata[getDateString(offset)]) {play++; offset++;}
+
+  // win streak
+  var offset = 0;
+  if (!daysdata[getDateString()] || daysdata[getDateString()]["result"] === "incomplete") {offset = 1;}
+  var win = 0;
+  while (daysdata[getDateString(offset)] && daysdata[getDateString(offset)]["result"] === "won") {win++; offset++;}
+
+  return [play, win];
+}
 
 // GAME UI
 
@@ -335,7 +429,7 @@ function toggledistance() { // change from mi to km or v.v.
     else if (curdistkm === 0) distdisplay.innerHTML = "0 km";
     else if (curdistkm < 50) distdisplay.innerHTML = "<50 km";
     else distdisplay.innerHTML = "~" + downto50(curdistkm) + " km";
-  } else console.log("shut up")
+  }
 }
 
 function createMarker(coordinates, color) { // self-explanatory
@@ -378,8 +472,8 @@ function endGame() {
   curdistkm = 0;
   curdistmi = 0;
   toggledistance(); toggledistance();
-  document.getElementById("population").innerHTML = "Population: "+pickedcitydata["population"];
-  document.getElementById("elevation").innerHTML = "Elevation: "+pickedcitydata["elevation"]+"m";
+  populationbox.innerHTML = "Population: "+pickedcitydata["population"].toLocaleString();
+  elevationbox.innerHTML = "Elevation: "+pickedcitydata["elevation"]+"m";
 
   guesslogSummary.innerHTML = "Answer: " + pickedcitydata["display_name"];
   giveupbutton.innerHTML = "New Game";
@@ -389,13 +483,18 @@ function endGame() {
     confetti({ particleCount: 150, spread: 70, origin: { y: 0.6 } });
   }
   giveupbutton.onclick = resetgame;
+
+  if (dailymode) {guesscountdisplay.innerHTML += `<span style="position: absolute; left: 0; right: 0; bottom: 0.75vh; line-height: normal; font-size: 1.75vh;">Play Streak: ${getstreaks()[0]} • Win Streak: ${getstreaks()[1]}</span>`; document.getElementById("dailybutton").innerHTML = "See your Daily Challenge!";}
 }
 
 function giveup() {
   gaveup = true;
-  updateClues(pickedcitydata);
+  updateclues(pickedcitydata);
   citymarkers[pickedcityindex]?.remove();
   createMarker([pickedcitydata["coordinates"]["lon"],pickedcitydata["coordinates"]["lat"]],"orange");
+
+  if (dailymode) {updateday(datekey, [...guessindexlist].map(i => citydata[i]["geoname_id"]), guesscount, "gaveup");}
+
   endGame();
 }
 
@@ -406,12 +505,12 @@ const modeLabels = ["Normal", "Blind", "Blind/Rotated", "Blank"];
 const daytoname = ["Sun", "Mon", "Tues", "Wed", "Thurs", "Fri", "Sat"];
 
 function shareResult() { // share result
-  var text;
-  const date = new Date();
-  const datestr = (date.getUTCMonth()+1)+"/"+date.getUTCDate();
-  const dateweekday = daytoname[date.getUTCDay()];
-  text = `CityGuessr ${dailymode ? dateweekday + " " + datestr : "Practice"}\n${difficultyLabels[difficulty]} • ${modeLabels[mode]}\n`
+  const streaks = `Play Streak: ${getstreaks()[0]} • Win Streak: ${getstreaks()[1]} 🔥`
+  const [y, m, d] = datekey.split("-").map(Number);
+  const datestr = daytoname[new Date(y, m - 1, d).getDay()] + " " + m + "/" + d;
+  const text = `CityGuessr ${dailymode ? datestr : "Practice"}\n${difficultyLabels[difficulty]} • ${modeLabels[mode]}\n`
     + `${gaveup ? "❌ Gave up after" : "✅ Solved in"} ${guesscount} guess${guesscount === 1 ? "" : "es"}\n`
+    + `${dailymode ? streaks + "\n" : ""}`
     + `Can you beat me?\nhttps://tinyurl.com/City-Guessr`;
 
   navigator.clipboard.writeText(text).then(() => {
@@ -460,8 +559,8 @@ function resetgame() {
 
   guessbutton.disabled = false;
   guesscountdisplay.innerHTML = "Guess count: 0";
-  document.getElementById("population").innerHTML = "Population: ???";
-  document.getElementById("elevation").innerHTML = "Elevation: ???";
+  populationbox.innerHTML = "Population: ???";
+  elevationbox.innerHTML = "Elevation: ???";
   document.getElementById("firstletter").innerHTML = "First letter: ???";
   document.getElementById("country").innerHTML = "Country: ???";
   document.getElementById("timezone").innerHTML = "Timezone: ???";
@@ -506,7 +605,7 @@ Population: ${city["population"].toLocaleString()}<br>
 Elevation: ${city["elevation"]}m<br>
 Timezone: ${city["timezone"]} (${timezonedata[city["timezone"]]})<br>
 Coordinates: ${city["coordinates"]["lat"]}, ${city["coordinates"]["lon"]}<br>
-GeoNames ID: ${city["geoname_id"] || "none"}<br>`
+GeoNames ID: ${city["geoname_id"] > 0 ? city["geoname_id"] : "none"}<br>`
     const marker = new maplibregl.Marker({color:"blue"})
       .setLngLat(city["coordinates"])
       .addTo(map);
@@ -574,6 +673,18 @@ function getbucket(type, num) {
       return bucketdata[i]["label"];
     }
   }
+}
+
+function load() {
+  try {
+    return JSON.parse(localStorage.getItem("cityguessr-data")) ?? {version: 1, days: {}};
+  } catch {
+    return {version: 1, days: {}};   // corrupted or blocked storage
+  }
+}
+
+function save(data) {
+  try {localStorage.setItem("cityguessr-data", JSON.stringify(data));} catch {console.log("shut up");}
 }
   </script>
 </body>
