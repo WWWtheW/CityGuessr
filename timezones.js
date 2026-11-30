@@ -109,6 +109,7 @@ const timezonedata={
   "America/Belem": "UTC-3",
   "America/Cayenne": "UTC-3",
   "America/Fortaleza": "UTC-3",
+  "America/Glace_Bay": "UTC-3",
   "America/Maceio": "UTC-3",
   "America/Miquelon": "UTC-3",
   "America/Montevideo": "UTC-3",
