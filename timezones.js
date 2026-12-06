@@ -289,6 +289,7 @@ const timezonedata={
   "Asia/Thimphu": "UTC+6",
   "Asia/Urumqi": "UTC+6",
   "Asia/Yangon": "UTC+6:30",
+  "Indian/Cocos": "UTC+6:30",
   "Asia/Bangkok": "UTC+7",
   "Asia/Barnaul": "UTC+7",
   "Asia/Ho_Chi_Minh": "UTC+7",
